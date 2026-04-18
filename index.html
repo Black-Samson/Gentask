@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GenTask — Decentralized Todo on GenLayer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #050810;
+      --bg2:       #080d1a;
+      --panel:     rgba(10, 18, 40, 0.75);
+      --border:    rgba(0, 200, 255, 0.18);
+      --border2:   rgba(0, 200, 255, 0.35);
+      --cyan:      #00c8ff;
+      --cyan2:     #00f0ff;
+      --pink:      #ff2d78;
+      --green:     #00ffaa;
+      --yellow:    #ffd600;
+      --text:      #e8f4ff;
+      --muted:     #5a7a9a;
+      --font-hd:   'Orbitron', monospace;
+      --font-body: 'DM Mono', monospace;
+      --glow-c:    0 0 20px rgba(0,200,255,0.4), 0 0 60px rgba(0,200,255,0.15);
+      --glow-p:    0 0 20px rgba(255,45,120,0.4), 0 0 60px rgba(255,45,120,0.15);
+      --glow-g:    0 0 20px rgba(0,255,170,0.4), 0 0 60px rgba(0,255,170,0.15);
+      --radius:    12px;
+      --trans:     all 0.25s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Animated grid background ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background-image:
+        linear-gradient(rgba(0,200,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,200,255,0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      animation: gridScroll 20s linear infinite;
+      pointer-events: none;
+    }
+    body::after {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(0,200,255,0.12) 0%, transparent 70%),
+                  radial-gradient(ellipse 40% 40% at 90% 80%, rgba(255,45,120,0.08) 0%, transparent 60%);
+      pointer-events: none;
+    }
+    @keyframes gridScroll { from { background-position: 0 0; } to { background-position: 0 48px; } }
+
+    #root { position: relative; z-index: 1; }
+
+    /* ── Navbar ── */
+    .navbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2rem;
+      height: 64px;
+      background: rgba(5,8,16,0.85);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 100;
+    }
+    .nav-logo {
+      font-family: var(--font-hd);
+      font-size: 1.1rem; font-weight: 900;
+      letter-spacing: 0.15em;
+      color: var(--cyan2);
+      text-shadow: var(--glow-c);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .nav-logo svg { filter: drop-shadow(0 0 6px var(--cyan)); }
+    .nav-right { display: flex; align-items: center; gap: 12px; }
+    .wallet-badge {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border2);
+      border-radius: 999px;
+      font-size: 0.72rem; letter-spacing: 0.05em;
+      color: var(--cyan);
+    }
+    .wallet-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s ease infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 9px 20px; border-radius: var(--radius);
+      font-family: var(--font-body); font-size: 0.82rem; font-weight: 500;
+      letter-spacing: 0.06em; cursor: pointer;
+      border: 1px solid transparent;
+      transition: var(--trans); position: relative; overflow: hidden;
+      white-space: nowrap;
+    }
+    .btn::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.08), transparent);
+      opacity: 0; transition: opacity 0.2s;
+    }
+    .btn:hover::before { opacity: 1; }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(0,200,255,0.2), rgba(0,120,200,0.1));
+      border-color: var(--cyan);
+      color: var(--cyan2);
+      box-shadow: 0 0 16px rgba(0,200,255,0.2), inset 0 1px 0 rgba(0,200,255,0.15);
+    }
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: var(--glow-c), inset 0 1px 0 rgba(0,200,255,0.2);
+      border-color: var(--cyan2);
+    }
+    .btn-connect {
+      background: linear-gradient(135deg, rgba(0,200,255,0.25), rgba(0,200,255,0.05));
+      border-color: var(--cyan);
+      color: var(--cyan2);
+      font-family: var(--font-hd); font-size: 0.75rem; letter-spacing: 0.12em;
+      padding: 10px 24px;
+      box-shadow: 0 0 20px rgba(0,200,255,0.25);
+    }
+    .btn-connect:hover { box-shadow: var(--glow-c); }
+    .btn-danger {
+      background: rgba(255,45,120,0.08);
+      border-color: rgba(255,45,120,0.4);
+      color: var(--pink);
+    }
+    .btn-danger:hover:not(:disabled) { box-shadow: var(--glow-p); border-color: var(--pink); }
+    .btn-success {
+      background: rgba(0,255,170,0.08);
+      border-color: rgba(0,255,170,0.35);
+      color: var(--green);
+    }
+    .btn-success:hover:not(:disabled) { box-shadow: var(--glow-g); border-color: var(--green); }
+    .btn-ghost {
+      background: transparent; border-color: var(--border);
+      color: var(--muted);
+    }
+    .btn-ghost:hover:not(:disabled) { border-color: var(--border2); color: var(--text); }
+    .btn-icon {
+      padding: 7px; min-width: 34px; min-height: 34px;
+      background: transparent; border-color: var(--border);
+      color: var(--muted);
+    }
+    .btn-icon:hover:not(:disabled) { border-color: var(--border2); color: var(--text); }
+
+    /* ── Layout ── */
+    .container { max-width: 780px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+    /* ── Landing / Connect ── */
+    .landing {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: calc(100vh - 64px);
+      text-align: center; gap: 1.5rem;
+    }
+    .landing-title {
+      font-family: var(--font-hd); font-size: clamp(2.2rem, 6vw, 3.8rem);
+      font-weight: 900; line-height: 1.1;
+      background: linear-gradient(135deg, var(--cyan2) 0%, #fff 50%, var(--pink) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: 0.05em;
+    }
+    .landing-sub {
+      font-size: 0.95rem; color: var(--muted); max-width: 420px; line-height: 1.7;
+    }
+    .landing-features {
+      display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center;
+      margin: 0.5rem 0;
+    }
+    .feat-chip {
+      padding: 5px 14px; border-radius: 999px;
+      background: var(--panel); border: 1px solid var(--border);
+      font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em;
+    }
+
+    /* ── Stats bar ── */
+    .stats-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(12px);
+      padding: 1rem 1.2rem;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: var(--trans);
+    }
+    .stat-card:hover { border-color: var(--border2); }
+    .stat-label { font-size: 0.65rem; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
+    .stat-value {
+      font-family: var(--font-hd); font-size: 1.8rem; font-weight: 700; line-height: 1;
+    }
+    .stat-value.cyan { color: var(--cyan); text-shadow: 0 0 12px rgba(0,200,255,0.5); }
+    .stat-value.green { color: var(--green); text-shadow: 0 0 12px rgba(0,255,170,0.5); }
+    .stat-value.pink { color: var(--pink); text-shadow: 0 0 12px rgba(255,45,120,0.5); }
+
+    /* ── Add task panel ── */
+    .add-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(12px);
+      padding: 1.2rem;
+      margin-bottom: 1.5rem;
+      display: flex; gap: 10px;
+    }
+    .task-input {
+      flex: 1;
+      background: rgba(0,200,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text); font-family: var(--font-body); font-size: 0.88rem;
+      outline: none; transition: var(--trans);
+    }
+    .task-input::placeholder { color: var(--muted); }
+    .task-input:focus { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(0,200,255,0.1); }
+
+    /* ── Filter tabs ── */
+    .filter-tabs { display: flex; gap: 6px; margin-bottom: 1rem; }
+    .filter-tab {
+      padding: 6px 14px; border-radius: 999px;
+      background: transparent; border: 1px solid var(--border);
+      font-family: var(--font-body); font-size: 0.78rem; letter-spacing: 0.05em;
+      color: var(--muted); cursor: pointer; transition: var(--trans);
+    }
+    .filter-tab:hover { border-color: var(--border2); color: var(--text); }
+    .filter-tab.active {
+      background: rgba(0,200,255,0.12); border-color: var(--cyan);
+      color: var(--cyan2); box-shadow: 0 0 10px rgba(0,200,255,0.15);
+    }
+
+    /* ── Task list ── */
+    .task-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .task-item {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(12px);
+      padding: 1rem 1.2rem;
+      display: flex; align-items: flex-start; gap: 12px;
+      transition: var(--trans);
+      animation: slideIn 0.3s cubic-bezier(0.4,0,0.2,1);
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .task-item:hover { border-color: var(--border2); transform: translateX(3px); }
+    .task-item.completed { border-color: rgba(0,255,170,0.2); }
+    .task-item.completed .task-title { color: var(--muted); text-decoration: line-through; }
+
+    .task-check {
+      width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0;
+      border: 2px solid var(--border2);
+      background: transparent; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: var(--trans); margin-top: 1px;
+    }
+    .task-check:hover { border-color: var(--green); box-shadow: 0 0 8px rgba(0,255,170,0.3); }
+    .task-check.checked {
+      background: rgba(0,255,170,0.15); border-color: var(--green);
+      box-shadow: 0 0 8px rgba(0,255,170,0.3);
+    }
+    .task-check.checked svg { display: block; }
+    .task-check svg { display: none; color: var(--green); }
+
+    .task-body { flex: 1; min-width: 0; }
+    .task-title { font-size: 0.9rem; line-height: 1.5; word-break: break-word; }
+    .task-meta { font-size: 0.68rem; color: var(--muted); margin-top: 3px; letter-spacing: 0.04em; }
+
+    .task-edit-input {
+      width: 100%; background: rgba(0,200,255,0.06);
+      border: 1px solid var(--cyan); border-radius: 6px;
+      padding: 6px 10px; color: var(--text); font-family: var(--font-body);
+      font-size: 0.88rem; outline: none;
+    }
+
+    .task-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+    /* ── Empty state ── */
+    .empty-state {
+      text-align: center; padding: 3rem 1rem;
+      color: var(--muted); font-size: 0.85rem; line-height: 2;
+    }
+    .empty-icon { font-size: 2.5rem; margin-bottom: 0.5rem; opacity: 0.4; }
+
+    /* ── Toast notifications ── */
+    .toast-container {
+      position: fixed; bottom: 24px; right: 24px; z-index: 999;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    .toast {
+      padding: 10px 18px; border-radius: var(--radius);
+      backdrop-filter: blur(16px);
+      font-size: 0.82rem; letter-spacing: 0.04em;
+      display: flex; align-items: center; gap: 8px;
+      animation: toastIn 0.3s cubic-bezier(0.4,0,0.2,1);
+      pointer-events: all;
+      max-width: 320px;
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateX(20px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .toast.success {
+      background: rgba(0,255,170,0.1); border: 1px solid rgba(0,255,170,0.35);
+      color: var(--green);
+    }
+    .toast.error {
+      background: rgba(255,45,120,0.1); border: 1px solid rgba(255,45,120,0.35);
+      color: var(--pink);
+    }
+    .toast.info {
+      background: rgba(0,200,255,0.1); border: 1px solid rgba(0,200,255,0.35);
+      color: var(--cyan);
+    }
+
+    /* ── TX status banner ── */
+    .tx-banner {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 16px; margin-bottom: 1rem;
+      background: rgba(0,200,255,0.06);
+      border: 1px solid rgba(0,200,255,0.2);
+      border-radius: var(--radius);
+      font-size: 0.8rem; color: var(--cyan);
+      animation: slideIn 0.25s ease;
+    }
+    .spinner {
+      width: 16px; height: 16px; border-radius: 50%;
+      border: 2px solid rgba(0,200,255,0.2);
+      border-top-color: var(--cyan);
+      animation: spin 0.8s linear infinite; flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Loading skeleton ── */
+    .skeleton {
+      background: linear-gradient(90deg, var(--panel) 25%, rgba(0,200,255,0.05) 50%, var(--panel) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+      border-radius: 8px; height: 64px;
+      border: 1px solid var(--border);
+    }
+    @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+    /* ── Contract address notice ── */
+    .contract-notice {
+      background: rgba(255,214,0,0.06);
+      border: 1px solid rgba(255,214,0,0.25);
+      border-radius: var(--radius);
+      padding: 10px 14px; margin-bottom: 1.5rem;
+      font-size: 0.75rem; color: var(--yellow);
+      display: flex; align-items: flex-start; gap: 8px; line-height: 1.6;
+    }
+
+    /* ── Progress bar ── */
+    .progress-wrap { margin-bottom: 1.5rem; }
+    .progress-label { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); margin-bottom: 6px; }
+    .progress-track {
+      height: 4px; background: rgba(255,255,255,0.05); border-radius: 999px; overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--green));
+      box-shadow: 0 0 8px rgba(0,255,170,0.4);
+      transition: width 0.5s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 540px) {
+      .stats-bar { grid-template-columns: 1fr 1fr; }
+      .stats-bar .stat-card:last-child { grid-column: 1/-1; }
+      .add-panel { flex-direction: column; }
+      .navbar { padding: 0 1rem; }
+      .container { padding: 1.2rem 1rem 3rem; }
+    }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useCallback, useRef } = React;
+
+// ─────────────────────────────────────────────
+// CONFIG — update CONTRACT_ADDRESS after deploy
+// ─────────────────────────────────────────────
+const CONTRACT_ADDRESS = "0x6F824A2045c014beb0A0F7886E319418D10a5830";
+const GENLAYER_RPC     = "https://studio.genlayer.com/api";
+
+// ─────────────────────────────────────────────
+// GenLayer helpers — raw JSON-RPC, no SDK needed
+// The API returns { jsonrpc, id, result } where result is the
+// plain Python return value (string, int, bool, null).
+// It does NOT wrap in {type, value} — that was a wrong assumption.
+// ─────────────────────────────────────────────
+
+async function glRpc(method, params = []) {
+  const res = await fetch(GENLAYER_RPC, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
+  });
+  const json = await res.json();
+  if (json.error) {
+    const msg = typeof json.error === "object"
+      ? (json.error.message || JSON.stringify(json.error))
+      : String(json.error);
+    throw new Error(msg);
+  }
+  return json.result;
+}
+
+// Call a view (read) method on the contract.
+// data must be a plain object — never JSON.stringify it.
+async function glView(method, args = []) {
+  const result = await glRpc("gen_call", [{
+    to:   CONTRACT_ADDRESS,
+    data: { method, args },
+  }]);
+  // Safely unwrap {type, value} envelope if present (some node versions)
+  if (result !== null && typeof result === "object" && "value" in result) {
+    return result.value;
+  }
+  return result;
+}
+
+// Encode call payload as hex for MetaMask eth_sendTransaction
+function encodeCallData(method, args) {
+  const payload = JSON.stringify({ method, args });
+  const bytes = new TextEncoder().encode(payload);
+  return "0x" + Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Ensure MetaMask is on the GenLayer network before sending a tx
+async function ensureGenLayerNetwork() {
+  const chainHex = "0xF22F"; // 61999 decimal
+  // Always add first — MetaMask ignores if already present, never throws
+  try {
+    await window.ethereum.request({
+      method: "wallet_addEthereumChain",
+      params: [{
+        chainId: chainHex,
+        chainName: "GenLayer Testnet",
+        rpcUrls: [GENLAYER_RPC],
+        nativeCurrency: { name: "GenLayer", symbol: "GL", decimals: 18 },
+        blockExplorerUrls: ["https://studio.genlayer.com"],
+      }],
+    });
+  } catch (e) {
+    if (e.code === 4001) throw new Error("User rejected adding GenLayer network.");
+    // ignore other errors (chain already exists, etc.)
+  }
+  // Now switch
+  try {
+    await window.ethereum.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: chainHex }],
+    });
+  } catch (e) {
+    if (e.code === 4001) throw new Error("User rejected network switch.");
+    throw e;
+  }
+}
+
+// Send a write transaction via MetaMask
+async function glWrite(signer, method, args = []) {
+  if (!window.ethereum) throw new Error("MetaMask not found");
+  await ensureGenLayerNetwork();
+  return window.ethereum.request({
+    method: "eth_sendTransaction",
+    params: [{ from: signer, to: CONTRACT_ADDRESS, data: encodeCallData(method, args) }],
+  });
+}
+// ─────────────────────────────────────────────
+// Toast system
+// ─────────────────────────────────────────────
+function useToasts() {
+  const [toasts, setToasts] = useState([]);
+  const add = useCallback((msg, type = "info") => {
+    const id = Date.now();
+    setToasts(t => [...t, { id, msg, type }]);
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 3500);
+  }, []);
+  return { toasts, add };
+}
+
+// ─────────────────────────────────────────────
+// Icons (inline SVG)
+// ─────────────────────────────────────────────
+const Icon = {
+  Check: () => <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  Trash: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polyline points="3,6 5,6 21,6"/><path d="M19,6l-1,14H6L5,6"/><path d="M10,11v6M14,11v6"/><path d="M9,6V4h6v2"/></svg>,
+  Edit:  () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5l3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
+  Save:  () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17,21 17,13 7,13 7,21"/><polyline points="7,3 7,8 15,8"/></svg>,
+  Plus:  () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+  Link:  () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>,
+  X:     () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+};
+
+// ─────────────────────────────────────────────
+// TaskItem component
+// ─────────────────────────────────────────────
+function TaskItem({ task, onToggle, onDelete, onEdit, busy }) {
+  const [editing, setEditing] = useState(false);
+  const [editVal, setEditVal] = useState(task.title);
+  const inputRef = useRef();
+
+  useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+
+  const saveEdit = () => {
+    if (editVal.trim() && editVal.trim() !== task.title) onEdit(task.id, editVal.trim());
+    setEditing(false);
+  };
+
+  return (
+    <div className={`task-item ${task.completed ? "completed" : ""}`}>
+      <button
+        className={`task-check ${task.completed ? "checked" : ""}`}
+        onClick={() => onToggle(task.id, task.completed)}
+        disabled={busy}
+        title={task.completed ? "Mark pending" : "Mark complete"}
+      >
+        <Icon.Check />
+      </button>
+      <div className="task-body">
+        {editing ? (
+          <input
+            ref={inputRef}
+            className="task-edit-input"
+            value={editVal}
+            onChange={e => setEditVal(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter") saveEdit(); if (e.key === "Escape") setEditing(false); }}
+          />
+        ) : (
+          <div className="task-title">{task.title}</div>
+        )}
+        <div className="task-meta">
+          ID #{task.id} · {task.completed ? "✓ Completed" : "◌ Pending"}
+        </div>
+      </div>
+      <div className="task-actions">
+        {editing ? (
+          <>
+            <button className="btn btn-icon btn-success" onClick={saveEdit} disabled={busy} title="Save"><Icon.Save /></button>
+            <button className="btn btn-icon btn-ghost" onClick={() => setEditing(false)} title="Cancel"><Icon.X /></button>
+          </>
+        ) : (
+          <>
+            {!task.completed && (
+              <button className="btn btn-icon btn-ghost" onClick={() => setEditing(true)} disabled={busy} title="Edit"><Icon.Edit /></button>
+            )}
+            <button className="btn btn-icon btn-danger" onClick={() => onDelete(task.id)} disabled={busy} title="Delete"><Icon.Trash /></button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// Main App
+// ─────────────────────────────────────────────
+function App() {
+  const [wallet, setWallet]     = useState(null);
+  const [tasks, setTasks]       = useState([]);
+  const [stats, setStats]       = useState({ total: 0, completed: 0, pending: 0 });
+  const [loading, setLoading]   = useState(false);
+  const [txBusy, setTxBusy]     = useState(false);
+  const [txMsg, setTxMsg]       = useState("");
+  const [newTask, setNewTask]   = useState("");
+  const [filter, setFilter]     = useState("all");
+  const [isDemo, setIsDemo]     = useState(false);
+  const { toasts, add: toast }  = useToasts();
+
+  const isContractSet = CONTRACT_ADDRESS !== "YOUR_CONTRACT_ADDRESS_HERE";
+
+  // ── Demo mode (no wallet / contract) ──
+  const demoTasks = useRef([
+    { id: 0, title: "Deploy TodoApp contract to GenLayer testnet", completed: true },
+    { id: 1, title: "Update CONTRACT_ADDRESS in index.html config", completed: true },
+    { id: 2, title: "Connect MetaMask wallet", completed: false },
+    { id: 3, title: "Add your first on-chain task!", completed: false },
+  ]);
+
+  // ── Connect wallet ──
+  const connectWallet = async () => {
+    if (!window.ethereum) {
+      toast("MetaMask not found. Running in demo mode.", "info");
+      setIsDemo(true);
+      setWallet("0xDEMO...ADDR");
+      setTasks(demoTasks.current);
+      setStats({ total: 4, completed: 2, pending: 2 });
+      return;
+    }
+    try {
+      const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+      setWallet(accounts[0]);
+      toast("Wallet connected!", "success");
+    } catch (e) {
+      toast("Connection rejected.", "error");
+    }
+  };
+
+  // ── Load tasks from contract ──
+  const loadTasks = useCallback(async () => {
+    if (!wallet || isDemo || !isContractSet) return;
+    setLoading(true);
+    try {
+      // Helper: safely parse whatever the RPC returns into an object
+      const parseObj = (v, fallback) => {
+        if (!v) return fallback;
+        if (typeof v === "object") return v;
+        try { return JSON.parse(v); } catch { return fallback; }
+      };
+      // Helper: safely parse an integer from whatever the RPC returns
+      const parseNum = (v) => {
+        if (v === null || v === undefined) return 0;
+        const n = parseInt(String(v), 10);
+        return isNaN(n) ? 0 : n;
+      };
+
+      const [statsRaw, nextIdRaw] = await Promise.all([
+        glView("get_stats",   [wallet]),
+        glView("get_next_id", [wallet]),
+      ]);
+
+      const s      = parseObj(statsRaw, { total: 0, completed: 0, pending: 0 });
+      const nextId = parseNum(nextIdRaw);
+      setStats(s);
+
+      if (nextId === 0) { setTasks([]); return; }
+
+      // Fetch all tasks in parallel, skip deleted/missing ones
+      const fetches = Array.from({ length: nextId }, (_, i) =>
+        glView("get_task", [wallet, i])
+          .then(r => {
+            const parsed = parseObj(r, null);
+            // A deleted task returns empty string or null — skip it
+            if (!parsed || !parsed.title) return null;
+            return parsed;
+          })
+          .catch(() => null)
+      );
+      const results = await Promise.all(fetches);
+      setTasks(results.filter(Boolean));
+    } catch (e) {
+      toast("Failed to load tasks: " + e.message, "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [wallet, isDemo, isContractSet]);
+
+  useEffect(() => { if (wallet) loadTasks(); }, [wallet, loadTasks]);
+
+  // ── Wallet change listener ──
+  useEffect(() => {
+    if (!window.ethereum) return;
+    const handler = (accounts) => {
+      if (accounts.length === 0) { setWallet(null); setTasks([]); }
+      else setWallet(accounts[0]);
+    };
+    window.ethereum.on("accountsChanged", handler);
+    return () => window.ethereum.removeListener("accountsChanged", handler);
+  }, []);
+
+  // ── TX wrapper ──
+  const runTx = async (label, fn) => {
+    if (isDemo) {
+      toast("Demo mode — connect a real wallet to transact!", "info");
+      return;
+    }
+    if (!isContractSet) {
+      toast("Deploy the contract first and set CONTRACT_ADDRESS.", "error");
+      return;
+    }
+    setTxBusy(true); setTxMsg(label);
+    try {
+      const hash = await fn();
+      toast(`${label} sent! TX: ${hash?.slice(0,10)}...`, "success");
+      setTimeout(loadTasks, 2000); // wait for indexing
+    } catch (e) {
+      toast(`${label} failed: ` + (e.message || "unknown error"), "error");
+    } finally {
+      setTxBusy(false); setTxMsg("");
+    }
+  };
+
+  // ── Actions ──
+  const handleAdd = () => {
+    if (!newTask.trim()) return;
+    if (isDemo) {
+      const id = demoTasks.current.length;
+      const t = { id, title: newTask.trim(), completed: false };
+      demoTasks.current.push(t);
+      setTasks([...demoTasks.current]);
+      setStats(s => ({ ...s, total: s.total + 1, pending: s.pending + 1 }));
+      setNewTask(""); toast("Task added (demo)!", "success"); return;
+    }
+    const title = newTask.trim();
+    setNewTask("");
+    runTx("Adding task", () => glWrite(wallet, "add_task", [title]));
+  };
+
+  const handleToggle = (id, completed) => {
+    if (isDemo) {
+      demoTasks.current = demoTasks.current.map(t =>
+        t.id === id ? { ...t, completed: !t.completed } : t
+      );
+      setTasks([...demoTasks.current]);
+      const delta = completed ? -1 : 1;
+      setStats(s => ({ ...s, completed: s.completed + delta, pending: s.pending - delta }));
+      return;
+    }
+    runTx(completed ? "Uncompleting task" : "Completing task",
+      () => glWrite(wallet, completed ? "uncomplete_task" : "complete_task", [id])
+    );
+  };
+
+  const handleDelete = (id) => {
+    if (isDemo) {
+      const t = demoTasks.current.find(x => x.id === id);
+      demoTasks.current = demoTasks.current.filter(x => x.id !== id);
+      setTasks([...demoTasks.current]);
+      setStats(s => ({
+        total: s.total - 1,
+        completed: t?.completed ? s.completed - 1 : s.completed,
+        pending: !t?.completed ? s.pending - 1 : s.pending,
+      }));
+      return;
+    }
+    runTx("Deleting task", () => glWrite(wallet, "delete_task", [id]));
+  };
+
+  const handleEdit = (id, newTitle) => {
+    if (isDemo) {
+      demoTasks.current = demoTasks.current.map(t => t.id === id ? { ...t, title: newTitle } : t);
+      setTasks([...demoTasks.current]); toast("Task updated (demo)!", "success"); return;
+    }
+    runTx("Saving edit", () => glWrite(wallet, "edit_task", [id, newTitle]));
+  };
+
+  // ── Filter tasks ──
+  const filtered = tasks.filter(t => {
+    if (filter === "active")    return !t.completed;
+    if (filter === "completed") return t.completed;
+    return true;
+  });
+
+  const progress = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
+
+  const fmtAddr = a => a && a.length > 10 ? `${a.slice(0,6)}...${a.slice(-4)}` : a;
+
+  // ── Not connected ──
+  if (!wallet) return (
+    <>
+      <nav className="navbar">
+        <div className="nav-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <polygon points="12,2 22,8.5 22,15.5 12,22 2,15.5 2,8.5"/>
+            <line x1="12" y1="2" x2="12" y2="22"/>
+            <line x1="2" y1="8.5" x2="22" y2="8.5"/>
+          </svg>
+          GENTASK
+        </div>
+      </nav>
+      <div className="landing">
+        <div className="landing-title">YOUR TASKS.<br/>ON-CHAIN.</div>
+        <p className="landing-sub">
+          A decentralized todo app built on GenLayer. Your tasks live on the blockchain — only you control them.
+        </p>
+        <div className="landing-features">
+          {["🔗 On-Chain Storage","🔐 Wallet Auth","⚡ Instant Updates","🌐 GenLayer Testnet"].map(f => (
+            <span key={f} className="feat-chip">{f}</span>
+          ))}
+        </div>
+        <button className="btn btn-connect" onClick={connectWallet}>
+          <Icon.Link /> CONNECT WALLET
+        </button>
+        <p style={{fontSize:"0.72rem",color:"var(--muted)"}}>
+          No wallet? Click to try demo mode.
+        </p>
+      </div>
+      <ToastContainer toasts={toasts} />
+    </>
+  );
+
+  return (
+    <>
+      <nav className="navbar">
+        <div className="nav-logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <polygon points="12,2 22,8.5 22,15.5 12,22 2,15.5 2,8.5"/>
+            <line x1="12" y1="2" x2="12" y2="22"/>
+            <line x1="2" y1="8.5" x2="22" y2="8.5"/>
+          </svg>
+          GENTASK
+        </div>
+        <div className="nav-right">
+          {isDemo && <span style={{fontSize:"0.7rem",color:"var(--yellow)",letterSpacing:"0.08em"}}>DEMO</span>}
+          <div className="wallet-badge">
+            <span className="wallet-dot" />
+            {fmtAddr(wallet)}
+          </div>
+          <button className="btn btn-ghost" style={{fontSize:"0.72rem",padding:"6px 12px"}}
+            onClick={() => { setWallet(null); setTasks([]); setIsDemo(false); }}>
+            Disconnect
+          </button>
+        </div>
+      </nav>
+
+      <div className="container">
+        {!isContractSet && (
+          <div className="contract-notice">
+            ⚠️ &nbsp;
+            <span>Deploy <code>todo_contract.py</code> to GenLayer testnet, then paste the address into <code>CONTRACT_ADDRESS</code> at the top of this file. Running in demo mode until then.</span>
+          </div>
+        )}
+
+        {/* Stats */}
+        <div className="stats-bar">
+          <div className="stat-card">
+            <div className="stat-label">Total Tasks</div>
+            <div className="stat-value cyan">{stats.total}</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-label">Completed</div>
+            <div className="stat-value green">{stats.completed}</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-label">Pending</div>
+            <div className="stat-value pink">{stats.pending}</div>
+          </div>
+        </div>
+
+        {/* Progress */}
+        {stats.total > 0 && (
+          <div className="progress-wrap">
+            <div className="progress-label">
+              <span>Progress</span><span>{progress}%</span>
+            </div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{width: `${progress}%`}} />
+            </div>
+          </div>
+        )}
+
+        {/* TX status */}
+        {txBusy && (
+          <div className="tx-banner">
+            <div className="spinner" />
+            {txMsg}… waiting for confirmation
+          </div>
+        )}
+
+        {/* Add task */}
+        <div className="add-panel">
+          <input
+            className="task-input"
+            placeholder="Add a new task…"
+            value={newTask}
+            onChange={e => setNewTask(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && handleAdd()}
+            maxLength={280}
+          />
+          <button className="btn btn-primary" onClick={handleAdd} disabled={txBusy || !newTask.trim()}>
+            <Icon.Plus /> ADD
+          </button>
+        </div>
+
+        {/* Filters */}
+        <div className="filter-tabs">
+          {["all","active","completed"].map(f => (
+            <button key={f} className={`filter-tab ${filter === f ? "active" : ""}`} onClick={() => setFilter(f)}>
+              {f.charAt(0).toUpperCase() + f.slice(1)}
+              {f === "all" && ` (${tasks.length})`}
+              {f === "active" && ` (${stats.pending})`}
+              {f === "completed" && ` (${stats.completed})`}
+            </button>
+          ))}
+          <button className="btn btn-ghost" style={{marginLeft:"auto",fontSize:"0.75rem",padding:"4px 12px"}}
+            onClick={loadTasks} disabled={loading || isDemo}>
+            {loading ? "Loading…" : "↻ Refresh"}
+          </button>
+        </div>
+
+        {/* Task list */}
+        <div className="task-list">
+          {loading ? (
+            [1,2,3].map(i => <div key={i} className="skeleton" />)
+          ) : filtered.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-icon">◎</div>
+              {filter === "all"       ? "No tasks yet. Add one above!" :
+               filter === "active"    ? "No pending tasks. You're all caught up!" :
+                                        "No completed tasks yet."}
+            </div>
+          ) : filtered.map(task => (
+            <TaskItem
+              key={task.id}
+              task={task}
+              onToggle={handleToggle}
+              onDelete={handleDelete}
+              onEdit={handleEdit}
+              busy={txBusy}
+            />
+          ))}
+        </div>
+      </div>
+
+      <ToastContainer toasts={toasts} />
+    </>
+  );
+}
+
+function ToastContainer({ toasts }) {
+  return (
+    <div className="toast-container">
+      {toasts.map(t => (
+        <div key={t.id} className={`toast ${t.type}`}>
+          {t.type === "success" ? "✓" : t.type === "error" ? "✕" : "◈"} {t.msg}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
